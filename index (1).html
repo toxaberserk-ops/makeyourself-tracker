@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>MakeYourself — Трекер привычек</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0E1A;
+    --surface:#141829;
+    --surface-2:#1B2039;
+    --border:#262C48;
+    --text:#ECEDF5;
+    --text-dim:#8A8FB0;
+    --accent-a:#6C8CFF;
+    --accent-b:#9B6CFF;
+    --accent-c:#FF6CAE;
+    --danger:#FF6B6B;
+    --grad: linear-gradient(135deg, var(--accent-a), var(--accent-b) 55%, var(--accent-c));
+  }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+
+  html,body{
+    margin:0; padding:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter', sans-serif;
+    min-height:100vh;
+    overscroll-behavior-y:none;
+  }
+
+  body{
+    padding: 20px 16px calc(28px + env(safe-area-inset-bottom));
+    max-width:480px;
+    margin:0 auto;
+  }
+
+  /* ---------- Header ---------- */
+  .header{
+    display:flex; align-items:flex-start; justify-content:space-between;
+    margin-bottom:22px;
+    opacity:0; transform:translateY(6px);
+    animation: rise .5s ease forwards;
+  }
+  .brand{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700; font-size:19px; letter-spacing:0.02em;
+  }
+  .brand span{
+    background:var(--grad);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .date{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px; color:var(--text-dim); margin-top:4px; text-transform:capitalize;
+  }
+  .edit-btn{
+    background:var(--surface); border:1px solid var(--border); color:var(--text-dim);
+    width:36px; height:36px; border-radius:11px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:15px; cursor:pointer; transition:.2s;
+  }
+  .edit-btn.active{ color:var(--bg); background:var(--grad); border-color:transparent; }
+
+  /* ---------- Activation ring ---------- */
+  .ring-wrap{
+    display:flex; align-items:center; gap:18px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:20px;
+    padding:18px 20px;
+    margin-bottom:24px;
+    opacity:0; transform:translateY(6px);
+    animation: rise .5s ease .08s forwards;
+  }
+  .ring{ position:relative; width:74px; height:74px; flex-shrink:0; }
+  .ring svg{ transform:rotate(-90deg); }
+  .ring-pct{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono', monospace; font-weight:600; font-size:15px;
+  }
+  .ring-text .t1{ font-size:14px; font-weight:600; margin-bottom:3px; }
+  .ring-text .t2{ font-size:12.5px; color:var(--text-dim); line-height:1.4; }
+
+  /* ---------- Habit cards ---------- */
+  .list{ display:flex; flex-direction:column; gap:10px; }
+
+  .card{
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:18px;
+    padding:16px 16px 15px;
+    opacity:0; transform:translateY(8px);
+    animation: rise .45s ease forwards;
+  }
+  .card-top{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:13px;
+  }
+  .card-name{ font-size:14.5px; font-weight:600; }
+  .streak{
+    font-family:'JetBrains Mono', monospace; font-size:11.5px; color:var(--text-dim);
+    display:flex; align-items:center; gap:5px;
+  }
+  .streak b{ color:var(--text); font-weight:600; }
+  .del-btn{
+    display:none; align-items:center; justify-content:center;
+    width:26px; height:26px; border-radius:8px;
+    background:rgba(255,107,107,0.12); color:var(--danger);
+    border:none; font-size:14px; cursor:pointer; margin-left:8px;
+  }
+  .edit-mode .del-btn{ display:flex; }
+  .edit-mode .chain{ opacity:.35; pointer-events:none; }
+
+  .chain{ display:flex; align-items:center; }
+  .node-wrap{ flex:1; display:flex; align-items:center; }
+  .node-wrap:last-child{ flex:0; }
+  .node{
+    width:22px; height:22px; border-radius:50%;
+    background:var(--surface-2); border:1.5px solid var(--border);
+    flex-shrink:0; position:relative;
+    transition: transform .25s cubic-bezier(.34,1.56,.64,1), background .25s, border-color .25s;
+  }
+  .node.done{
+    background:var(--grad); border-color:transparent;
+    box-shadow:0 0 10px rgba(155,108,255,0.55);
+  }
+  .node.today{
+    width:28px; height:28px; cursor:pointer;
+  }
+  .node.today:not(.done){ border:1.5px dashed var(--accent-a); }
+  .node.pulse{ animation: pulse .5s ease; }
+  .link{
+    flex:1; height:2px; background:var(--border); margin:0 2px; border-radius:2px;
+    transition:.25s;
+  }
+  .link.done{ background:linear-gradient(90deg, var(--accent-a), var(--accent-b)); }
+
+  /* ---------- Add habit ---------- */
+  .add-card{
+    margin-top:4px;
+    background:transparent;
+    border:1.5px dashed var(--border);
+    border-radius:18px;
+    padding:15px;
+    color:var(--text-dim);
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    font-size:14px; font-weight:500;
+    cursor:pointer;
+  }
+  .add-form{
+    display:none;
+    background:var(--surface); border:1px solid var(--border); border-radius:18px;
+    padding:14px; margin-top:4px; gap:10px; flex-direction:column;
+  }
+  .add-form.open{ display:flex; }
+  .add-form input{
+    background:var(--surface-2); border:1px solid var(--border); border-radius:12px;
+    padding:11px 13px; color:var(--text); font-size:14px; font-family:'Inter',sans-serif;
+    outline:none;
+  }
+  .add-form input:focus{ border-color:var(--accent-a); }
+  .add-actions{ display:flex; gap:8px; }
+  .btn{
+    flex:1; border:none; border-radius:12px; padding:11px; font-size:13.5px; font-weight:600;
+    cursor:pointer; font-family:'Inter',sans-serif;
+  }
+  .btn-primary{ background:var(--grad); color:#0B0E1A; }
+  .btn-ghost{ background:var(--surface-2); color:var(--text-dim); }
+
+  /* ---------- Empty state ---------- */
+  .empty{
+    text-align:center; padding:40px 10px 10px; color:var(--text-dim);
+  }
+  .empty .big{ font-size:32px; margin-bottom:10px; }
+  .empty .msg{ font-size:13.5px; line-height:1.5; max-width:240px; margin:0 auto; }
+
+  @keyframes rise{ to{ opacity:1; transform:translateY(0); } }
+  @keyframes pulse{ 0%{transform:scale(1);} 45%{transform:scale(1.35);} 100%{transform:scale(1);} }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:.001s !important; transition-duration:.001s !important; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <div class="brand">Make<span>Yourself</span></div>
+      <div class="date" id="dateLabel">—</div>
+    </div>
+    <button class="edit-btn" id="editToggle" aria-label="Редактировать">✎</button>
+  </div>
+
+  <div class="ring-wrap">
+    <div class="ring">
+      <svg width="74" height="74" viewBox="0 0 74 74">
+        <circle cx="37" cy="37" r="31" fill="none" stroke="var(--border)" stroke-width="7"/>
+        <circle id="ringProgress" cx="37" cy="37" r="31" fill="none" stroke="url(#g1)" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="194.8" stroke-dashoffset="194.8"
+          style="transition: stroke-dashoffset .5s ease"/>
+        <defs>
+          <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#6C8CFF"/>
+            <stop offset="55%" stop-color="#9B6CFF"/>
+            <stop offset="100%" stop-color="#FF6CAE"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <div class="ring-pct" id="ringPct">0%</div>
+    </div>
+    <div class="ring-text">
+      <div class="t1" id="ringTitle">Пока нет активных связей</div>
+      <div class="t2" id="ringSub">Добавь первую привычку ниже</div>
+    </div>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <div class="add-card" id="addCardBtn">
+    <span>+</span><span>Добавить привычку</span>
+  </div>
+  <div class="add-form" id="addForm">
+    <input type="text" id="habitInput" placeholder="Например: Чтение 20 минут" maxlength="40">
+    <div class="add-actions">
+      <button class="btn btn-ghost" id="cancelAdd">Отмена</button>
+      <button class="btn btn-primary" id="confirmAdd">Добавить</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#0B0E1A'); tg.setBackgroundColor('#0B0E1A'); }catch(e){} }
+
+  // ============================================================
+  // STORAGE ADAPTER
+  // Использует Telegram CloudStorage, если приложение открыто в
+  // Telegram. Если открыто в обычном браузере (например, для
+  // предпросмотра) — работает через localStorage с тем же API,
+  // чтобы код выше не знал разницы.
+  // ============================================================
+  var Storage = (function(){
+    if(tg && tg.CloudStorage){
+      return {
+        getItems: function(keys, cb){ tg.CloudStorage.getItems(keys, function(err, res){ cb(res||{}); }); },
+        setItem: function(key, val, cb){ tg.CloudStorage.setItem(key, val, function(){ cb && cb(); }); },
+        removeItem: function(key, cb){ tg.CloudStorage.removeItem(key, function(){ cb && cb(); }); }
+      };
+    }
+    // fallback для теста вне Telegram
+    return {
+      getItems: function(keys, cb){
+        var res = {};
+        keys.forEach(function(k){ res[k] = localStorage.getItem('mys::'+k) || ''; });
+        cb(res);
+      },
+      setItem: function(key, val, cb){ localStorage.setItem('mys::'+key, val); cb && cb(); },
+      removeItem: function(key, cb){ localStorage.removeItem('mys::'+key); cb && cb(); }
+    };
+  })();
+
+  // ============================================================
+  // ДАТЫ
+  // ============================================================
+  function pad(n){ return n<10 ? '0'+n : ''+n; }
+  function fmt(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function monthKey(d){ return 'mys_h_'+d.getFullYear()+'-'+pad(d.getMonth()+1); }
+  function addDays(d, n){ var r = new Date(d); r.setDate(r.getDate()+n); return r; }
+
+  var today = new Date();
+  var todayStr = fmt(today);
+
+  // последние 7 дней (индекс 6 = сегодня)
+  var last7 = [];
+  for(var i=6;i>=0;i--){ last7.push(addDays(today, -i)); }
+
+  // месяцы, которые нужно подгрузить, чтобы построить 7-дневную цепочку
+  // + запас на ~6 месяцев назад для подсчёта стриков
+  var monthsToLoad = [];
+  for(var m=0; m<6; m++){
+    var d = new Date(today.getFullYear(), today.getMonth()-m, 1);
+    monthsToLoad.push(monthKey(d));
+  }
+
+  // ============================================================
+  // STATE
+  //   habits: [{id, name}]
+  //   history: { "mys_h_2026-08": { "2026-08-24": "id1,id2" } }
+  // ============================================================
+  var habits = [];
+  var history = {};
+
+  function isDone(habitId, dateObj){
+    var mk = monthKey(dateObj);
+    var ds = fmt(dateObj);
+    var monthData = history[mk];
+    if(!monthData) return false;
+    var day = monthData[ds];
+    if(!day) return false;
+    return (','+day+',').indexOf(','+habitId+',') !== -1;
+  }
+
+  function setDone(habitId, dateObj, done){
+    var mk = monthKey(dateObj);
+    var ds = fmt(dateObj);
+    if(!history[mk]) history[mk] = {};
+    var ids = history[mk][ds] ? history[mk][ds].split(',').filter(Boolean) : [];
+    var idx = ids.indexOf(String(habitId));
+    if(done && idx === -1) ids.push(String(habitId));
+    if(!done && idx !== -1) ids.splice(idx,1);
+    if(ids.length){ history[mk][ds] = ids.join(','); }
+    else { delete history[mk][ds]; }
+    saveMonth(mk);
+  }
+
+  function saveMonth(mk){
+    Storage.setItem(mk, JSON.stringify(history[mk] || {}));
+  }
+  function saveHabits(){
+    Storage.setItem('mys_habits', JSON.stringify(habits));
+  }
+
+  function streakFor(habitId){
+    var count = 0;
+    var d = new Date(today);
+    // сегодня ещё можно не отметить — стрик считаем от последнего
+    // выполненного дня назад без пропусков
+    if(!isDone(habitId, d)){
+      d = addDays(d, -1);
+    }
+    var guard = 0;
+    while(isDone(habitId, d) && guard < 200){
+      count++;
+      d = addDays(d, -1);
+      guard++;
+    }
+    var capped = guard >= 200;
+    return capped ? '200+' : String(count);
+  }
+
+  // ============================================================
+  // RENDER
+  // ============================================================
+  var listEl = document.getElementById('list');
+  var editMode = false;
+
+  var WEEKDAY_RU = ['вс','пн','вт','ср','чт','пт','сб'];
+  var MONTH_RU = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  document.getElementById('dateLabel').textContent =
+    WEEKDAY_RU[today.getDay()] + ', ' + today.getDate() + ' ' + MONTH_RU[today.getMonth()];
+
+  function render(){
+    listEl.innerHTML = '';
+
+    if(habits.length === 0){
+      listEl.innerHTML =
+        '<div class="empty"><div class="big">🧠</div>' +
+        '<div class="msg">Пока нет ни одной привычки.<br>Каждая отметка — это укрепление новой нейронной связи.</div></div>';
+    }
+
+    habits.forEach(function(h, idx){
+      var card = document.createElement('div');
+      card.className = 'card' + (editMode ? ' edit-mode' : '');
+      card.style.animationDelay = (idx * 0.05) + 's';
+
+      var top = document.createElement('div');
+      top.className = 'card-top';
+
+      var name = document.createElement('div');
+      name.className = 'card-name';
+      name.textContent = h.name;
+
+      var right = document.createElement('div');
+      right.style.display = 'flex';
+      right.style.alignItems = 'center';
+
+      var streak = document.createElement('div');
+      streak.className = 'streak';
+      streak.innerHTML = '🔥 <b>' + streakFor(h.id) + '</b> дн.';
+
+      var del = document.createElement('button');
+      del.className = 'del-btn';
+      del.textContent = '✕';
+      del.onclick = function(){ deleteHabit(h.id); };
+
+      right.appendChild(streak);
+      right.appendChild(del);
+      top.appendChild(name);
+      top.appendChild(right);
+
+      var chain = document.createElement('div');
+      chain.className = 'chain';
+
+      last7.forEach(function(dateObj, i){
+        var wrap = document.createElement('div');
+        wrap.className = 'node-wrap';
+
+        var node = document.createElement('div');
+        var done = isDone(h.id, dateObj);
+        var isToday = (fmt(dateObj) === todayStr);
+        node.className = 'node' + (done ? ' done' : '') + (isToday ? ' today' : '');
+
+        if(isToday){
+          node.onclick = function(){
+            var nowDone = !isDone(h.id, dateObj);
+            setDone(h.id, dateObj, nowDone);
+            if(nowDone){ node.classList.add('pulse'); setTimeout(function(){node.classList.remove('pulse');}, 500); }
+            if(tg && tg.HapticFeedback){ tg.HapticFeedback.impactOccurred('light'); }
+            render();
+            renderRing();
+          };
+        }
+
+        wrap.appendChild(node);
+
+        if(i < last7.length - 1){
+          var link = document.createElement('div');
+          var nextDone = isDone(h.id, last7[i+1]);
+          link.className = 'link' + (done && nextDone ? ' done' : '');
+          wrap.appendChild(link);
+        }
+
+        chain.appendChild(wrap);
+      });
+
+      card.appendChild(top);
+      card.appendChild(chain);
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderRing(){
+    var total = habits.length;
+    var done = habits.filter(function(h){ return isDone(h.id, today); }).length;
+    var pct = total ? Math.round((done/total)*100) : 0;
+    var circumference = 194.8;
+    var offset = circumference - (circumference * pct/100);
+    document.getElementById('ringProgress').style.strokeDashoffset = offset;
+    document.getElementById('ringPct').textContent = pct + '%';
+
+    var titleEl = document.getElementById('ringTitle');
+    var subEl = document.getElementById('ringSub');
+    if(total === 0){
+      titleEl.textContent = 'Пока нет активных связей';
+      subEl.textContent = 'Добавь первую привычку ниже';
+    } else {
+      titleEl.textContent = pct === 100 ? 'Все связи активны' : 'Активность сегодня';
+      subEl.textContent = done + ' из ' + total + (total===1 ? ' привычки выполнено' : ' привычек выполнено');
+    }
+  }
+
+  // ============================================================
+  // ДОБАВЛЕНИЕ / УДАЛЕНИЕ
+  // ============================================================
+  function addHabit(name){
+    var id = Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+    habits.push({ id: id, name: name });
+    saveHabits();
+    render();
+    renderRing();
+  }
+
+  function deleteHabit(id){
+    habits = habits.filter(function(h){ return h.id !== id; });
+    saveHabits();
+    render();
+    renderRing();
+  }
+
+  document.getElementById('editToggle').onclick = function(){
+    editMode = !editMode;
+    this.classList.toggle('active', editMode);
+    render();
+  };
+
+  var addCardBtn = document.getElementById('addCardBtn');
+  var addForm = document.getElementById('addForm');
+  var habitInput = document.getElementById('habitInput');
+
+  addCardBtn.onclick = function(){
+    addForm.classList.add('open');
+    addCardBtn.style.display = 'none';
+    habitInput.focus();
+  };
+  document.getElementById('cancelAdd').onclick = function(){
+    addForm.classList.remove('open');
+    addCardBtn.style.display = 'flex';
+    habitInput.value = '';
+  };
+  document.getElementById('confirmAdd').onclick = function(){
+    var val = habitInput.value.trim();
+    if(!val) return;
+    addHabit(val);
+    habitInput.value = '';
+    addForm.classList.remove('open');
+    addCardBtn.style.display = 'flex';
+  };
+  habitInput.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ document.getElementById('confirmAdd').click(); }
+  });
+
+  // ============================================================
+  // ЗАГРУЗКА ДАННЫХ
+  // ============================================================
+  var keysToLoad = ['mys_habits'].concat(monthsToLoad);
+  Storage.getItems(keysToLoad, function(res){
+    try{ habits = JSON.parse(res['mys_habits'] || '[]') || []; }catch(e){ habits = []; }
+    monthsToLoad.forEach(function(mk){
+      try{ history[mk] = JSON.parse(res[mk] || '{}') || {}; }catch(e){ history[mk] = {}; }
+    });
+    render();
+    renderRing();
+  });
+
+})();
+</script>
+</body>
+</html>
